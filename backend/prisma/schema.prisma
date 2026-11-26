@@ -1,0 +1,1089 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum RoleCode {
+  WASTE_PRODUCER
+  COLLECTOR
+  RECYCLER
+  COMPOST_BIOGAS_PRODUCER
+  BUYER
+  COMMUNITY_MEMBER
+  ADMIN
+}
+
+enum UserStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum OrganisationType {
+  HOUSEHOLD_GROUP
+  BUSINESS
+  INDUSTRY
+  COLLECTOR_COMPANY
+  RECYCLER_MANUFACTURER
+  COMPOST_PRODUCER
+  BIOGAS_PRODUCER
+  FARM_BUYER
+  COMMUNITY_GROUP
+  MUNICIPAL_AUTHORITY
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum WasteDivision {
+  DRY_RECYCLABLE
+  ORGANIC_AGRICULTURAL
+  SPECIALISED
+  RESIDUAL
+}
+
+enum SourceSeparationBin {
+  BIN_1_RECYCLABLE_SOLIDS
+  BIN_2_ORGANIC_WASTE
+  BIN_3_RESIDUAL_WASTE
+  SPECIALISED_AUTHORISED
+}
+
+enum MeasurementUnit {
+  KG
+  TONNES
+  LITRES
+  UNITS
+  BAGS
+  BALES
+}
+
+enum ListingStatus {
+  DRAFT
+  PENDING_APPROVAL
+  AVAILABLE
+  RESERVED
+  COLLECTION_SCHEDULED
+  COLLECTED
+  DELIVERED
+  COMPLETED
+  CANCELLED
+}
+
+enum RequirementStatus {
+  ACTIVE
+  FULFILLED
+  PAUSED
+  EXPIRED
+  CANCELLED
+}
+
+enum MaterialRequestStatus {
+  PENDING
+  NEGOTIATING
+  ACCEPTED
+  REJECTED
+  CANCELLED
+  CONVERTED_TO_COLLECTION
+}
+
+enum MatchingStatus {
+  SUGGESTED
+  VIEWED
+  REQUESTED
+  DISMISSED
+  EXPIRED
+}
+
+enum CollectionStatus {
+  REQUESTED
+  ASSIGNED
+  ACCEPTED
+  SCHEDULED
+  IN_PROGRESS
+  COLLECTED
+  WEIGHED
+  IN_TRANSIT
+  DELIVERED
+  CONFIRMED
+  CANCELLED
+  DISPUTED
+}
+
+enum AssignmentStatus {
+  OFFERED
+  ACCEPTED
+  REJECTED
+  COMPLETED
+  REASSIGNED
+}
+
+enum RecoveryMethod {
+  RECYCLING
+  REUSE
+  COMPOSTING
+  BIOGAS_PRODUCTION
+  AUTHORISED_DISPOSAL
+  REFURBISHMENT
+}
+
+enum ProcessingStatus {
+  RECEIVED
+  SORTING
+  PROCESSING
+  COMPLETED
+  REJECTED
+}
+
+enum TransactionStatus {
+  PENDING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  DISPUTED
+}
+
+enum PaymentStatus {
+  PENDING
+  AWAITING_CONFIRMATION
+  CONFIRMED
+  FAILED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  MANUAL_CONFIRMATION
+  MOBILE_MONEY
+  BANK_TRANSFER
+  CASH_ON_DELIVERY
+  GATEWAY_CARD
+}
+
+enum ArticleCategory {
+  SORTING
+  RECYCLING
+  COMPOST
+  BIOGAS
+  HAZARDOUS_SAFETY
+  CIRCULAR_ECONOMY
+}
+
+enum CampaignStatus {
+  UPCOMING
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum NotificationType {
+  LISTING_MATCH
+  COLLECTION_UPDATE
+  OFFER_RECEIVED
+  OFFER_UPDATED
+  PAYMENT_UPDATE
+  VERIFICATION_UPDATE
+  CAMPAIGN_ALERT
+  SYSTEM
+}
+
+enum ComplaintStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum EnvironmentalReportType {
+  ILLEGAL_DUMPING
+  WASTE_BURNING
+  HAZARDOUS_SPILL
+  OVERFLOWING_BIN
+  OTHER
+}
+
+// ============================================================================
+// 1-4. USERS, ROLES, PERMISSIONS, AUTH TOKENS
+// ============================================================================
+
+model User {
+  id                  String      @id @default(uuid()) @db.Uuid
+  email               String      @unique
+  phone               String?     @unique
+  passwordHash        String
+  fullName            String
+  avatarUrl           String?
+  bio                 String?
+  producerSubType     String?     // Household, Restaurant, Hotel, School, Office, Market, Farm, Business, Industry
+  status              UserStatus  @default(ACTIVE)
+  emailVerified       Boolean     @default(false)
+  phoneVerified       Boolean     @default(false)
+  preferredCurrency   String      @default("XAF")
+  preferredLanguage   String      @default("en")
+  lastLoginAt         DateTime?
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+  deletedAt           DateTime?
+
+  userRoles               UserRole[]
+  refreshTokens           RefreshToken[]
+  passwordResetTokens     PasswordResetToken[]
+  deviceTokens            DeviceToken[]
+  addresses               Address[]
+  organisationMemberships OrganisationMember[]
+  verifiedOrganisations   OrganisationVerification[] @relation("VerificationReviewer")
+
+  wasteListings           WasteListing[]
+  materialRequirements    MaterialRequirement[]
+  materialRequestsSent    MaterialRequest[]          @relation("RequesterUser")
+  materialRequestsRecvd   MaterialRequest[]          @relation("ProducerUser")
+
+  collectionsAsProducer   CollectionRequest[]        @relation("CollectionProducer")
+  collectionsAsCollector  CollectionRequest[]        @relation("CollectionCollector")
+  collectionsAsReceiver   CollectionRequest[]        @relation("CollectionReceiver")
+  collectionAssignments   CollectionAssignment[]
+  statusChanges           CollectionStatusHistory[]
+  weighingRecords         WeighingRecord[]           @relation("WeighedBy")
+  weighingsVerified       WeighingRecord[]           @relation("VerifiedWeighingBy")
+  deliveriesConfirmed     DeliveryRecord[]
+
+  transactionsAsSeller    Transaction[]              @relation("TransactionSeller")
+  transactionsAsBuyer     Transaction[]              @relation("TransactionBuyer")
+  transactionsAsCollector Transaction[]              @relation("TransactionCollector")
+  paymentsConfirmed       PaymentRecord[]
+
+  recoveryRecordsLogged   ResourceRecoveryRecord[]
+  authoredArticles        EducationalArticle[]
+  campaignsCreated        Campaign[]
+  campaignParticipations  CampaignParticipant[]
+  notifications           Notification[]
+  feedbackGiven           Feedback[]                 @relation("FeedbackAuthor")
+  feedbackReceived        Feedback[]                 @relation("FeedbackTarget")
+  complaintsFiled         Complaint[]                @relation("ComplaintReporter")
+  complaintsResolved      Complaint[]                @relation("ComplaintResolver")
+  auditLogs               AuditLog[]
+
+  @@index([email])
+  @@index([status])
+  @@index([deletedAt])
+}
+
+model Role {
+  id          String           @id @default(uuid()) @db.Uuid
+  code        RoleCode         @unique
+  name        String
+  description String
+  isPublic    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  userRoles   UserRole[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id          String           @id @default(uuid()) @db.Uuid
+  code        String           @unique
+  description String
+  createdAt   DateTime         @default(now())
+
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  roleId       String     @db.Uuid
+  permissionId String     @db.Uuid
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model UserRole {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  roleId     String   @db.Uuid
+  isPrimary  Boolean  @default(false)
+  assignedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@index([userId])
+  @@index([roleId])
+}
+
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  tokenHash    String    @unique
+  deviceInfo   String?
+  ipAddress    String?
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?   @db.Uuid
+  createdAt    DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  otpCode   String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model DeviceToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  token     String   @unique
+  platform  String   // android | ios | web
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ============================================================================
+// 5-8. ORGANISATIONS, VERIFICATION & ADDRESSES
+// ============================================================================
+
+model Organisation {
+  id                    String             @id @default(uuid()) @db.Uuid
+  name                  String
+  type                  OrganisationType
+  registrationNumber    String?
+  taxId                 String?
+  email                 String?
+  phone                 String?
+  website               String?
+  description           String?
+  logoUrl               String?
+  isAuthorisedHazardous Boolean            @default(false)
+  verificationStatus    VerificationStatus @default(UNVERIFIED)
+  acceptedCategories    String[]           // WasteCategory slugs accepted
+  minCapacityKg         Float?
+  maxCapacityKg         Float?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+  deletedAt             DateTime?
+
+  members              OrganisationMember[]
+  verifications        OrganisationVerification[]
+  addresses            Address[]
+  wasteListings        WasteListing[]
+  materialRequirements MaterialRequirement[]
+  collectionRequests   CollectionRequest[]
+  recoveryRecords      ResourceRecoveryRecord[]
+  campaigns            Campaign[]
+
+  @@index([type])
+  @@index([verificationStatus])
+  @@index([deletedAt])
+}
+
+model OrganisationMember {
+  id             String   @id @default(uuid()) @db.Uuid
+  organisationId String   @db.Uuid
+  userId         String   @db.Uuid
+  memberRole     String   @default("OWNER") // OWNER | MANAGER | OPERATOR | DRIVER
+  joinedAt       DateTime @default(now())
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organisationId, userId])
+  @@index([userId])
+}
+
+model OrganisationVerification {
+  id                String             @id @default(uuid()) @db.Uuid
+  organisationId    String             @db.Uuid
+  status            VerificationStatus @default(PENDING)
+  documentType      String             // BUSINESS_LICENSE | ENVIRONMENTAL_PERMIT | ID_CARD | VEHICLE_REGISTRATION
+  documentUrl       String
+  licenseNumber     String?
+  submittedNotes    String?
+  reviewNotes       String?
+  reviewedById      String?            @db.Uuid
+  reviewedAt        DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  reviewedBy   User?        @relation("VerificationReviewer", fields: [reviewedById], references: [id])
+
+  @@index([organisationId])
+  @@index([status])
+}
+
+model Address {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String?  @db.Uuid
+  organisationId String?  @db.Uuid
+  label          String   @default("Primary")
+  streetLine     String
+  neighbourhood  String?
+  city           String
+  region         String?
+  country        String   @default("Cameroon")
+  postalCode     String?
+  latitude       Float?
+  longitude      Float?
+  isDefault      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user                 User?               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organisation         Organisation?       @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  wasteListings        WasteListing[]
+  pickupCollections    CollectionRequest[] @relation("PickupAddress")
+  deliveryCollections  CollectionRequest[] @relation("DeliveryAddress")
+
+  @@index([userId])
+  @@index([organisationId])
+  @@index([city])
+}
+
+// ============================================================================
+// 9-12. WASTE CATEGORIES, TYPES, LISTINGS & IMAGES
+// ============================================================================
+
+model WasteCategory {
+  id                  String              @id @default(uuid()) @db.Uuid
+  slug                String              @unique
+  name                String
+  subtitle            String
+  description         String
+  division            WasteDivision
+  sourceBin           SourceSeparationBin
+  iconName            String
+  requiresAuthorised  Boolean             @default(false)
+  sortOrder           Int                 @default(0)
+  isActive            Boolean             @default(true)
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  wasteTypes           WasteType[]
+  wasteListings        WasteListing[]
+  materialRequirements MaterialRequirement[]
+  recoveryRecords      ResourceRecoveryRecord[]
+
+  @@index([division])
+  @@index([isActive])
+}
+
+model WasteType {
+  id                     String   @id @default(uuid()) @db.Uuid
+  categoryId             String   @db.Uuid
+  slug                   String   @unique
+  name                   String
+  description            String?
+  defaultUnit            MeasurementUnit @default(KG)
+  indicativePricePerUnit Float?
+  currency               String   @default("XAF")
+  isHazardous            Boolean  @default(false)
+  isActive               Boolean  @default(true)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  category             WasteCategory         @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  wasteListings        WasteListing[]
+  materialRequirements MaterialRequirement[]
+  recoveryRecords      ResourceRecoveryRecord[]
+
+  @@index([categoryId])
+}
+
+model WasteListing {
+  id                  String          @id @default(uuid()) @db.Uuid
+  listingCode         String          @unique
+  producerId          String          @db.Uuid
+  organisationId      String?         @db.Uuid
+  categoryId          String          @db.Uuid
+  wasteTypeId         String          @db.Uuid
+  addressId           String?         @db.Uuid
+  title               String
+  description         String
+  estimatedQuantity   Float
+  unit                MeasurementUnit @default(KG)
+  qualityGrade        String?         // Clean/Sorted | Mixed | Industrial Grade | Fresh Organic
+  askingPricePerUnit  Float?
+  isFreeForRecovery   Boolean         @default(false)
+  isNegotiable        Boolean         @default(true)
+  currency            String          @default("XAF")
+  locationName        String
+  city                String
+  latitude            Float?
+  longitude           Float?
+  availableFrom       DateTime        @default(now())
+  availableUntil      DateTime?
+  status              ListingStatus   @default(AVAILABLE)
+  moderationNotes     String?
+  viewsCount          Int             @default(0)
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+  deletedAt           DateTime?
+
+  producer            User                  @relation(fields: [producerId], references: [id])
+  organisation        Organisation?         @relation(fields: [organisationId], references: [id])
+  category            WasteCategory         @relation(fields: [categoryId], references: [id])
+  wasteType           WasteType             @relation(fields: [wasteTypeId], references: [id])
+  address             Address?              @relation(fields: [addressId], references: [id])
+  images              ListingImage[]
+  materialRequests    MaterialRequest[]
+  matchingOps         MatchingOpportunity[]
+  collectionRequests  CollectionRequest[]
+  transactions        Transaction[]
+
+  @@index([producerId])
+  @@index([categoryId])
+  @@index([wasteTypeId])
+  @@index([status])
+  @@index([city])
+  @@index([deletedAt])
+}
+
+model ListingImage {
+  id         String   @id @default(uuid()) @db.Uuid
+  listingId  String   @db.Uuid
+  url        String
+  publicId   String?
+  caption    String?
+  isPrimary  Boolean  @default(false)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  listing WasteListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@index([listingId])
+}
+
+// ============================================================================
+// 13-15. MATERIAL REQUIREMENTS, REQUESTS & MATCHING ENGINE
+// ============================================================================
+
+model MaterialRequirement {
+  id                  String            @id @default(uuid()) @db.Uuid
+  requesterId         String            @db.Uuid
+  organisationId      String?           @db.Uuid
+  categoryId          String            @db.Uuid
+  wasteTypeId         String?           @db.Uuid
+  title               String
+  description         String
+  requiredQuantity    Float
+  minAcceptableQty    Float             @default(0)
+  maxAcceptableQty    Float?
+  unit                MeasurementUnit   @default(KG)
+  offeredPricePerUnit Float?
+  isNegotiable        Boolean           @default(true)
+  currency            String            @default("XAF")
+  preferredCity       String
+  preferredLatitude   Float?
+  preferredLongitude  Float?
+  maxRadiusKm         Float?            @default(50)
+  qualityRequirements String?
+  validFrom           DateTime          @default(now())
+  validUntil          DateTime?
+  status              RequirementStatus @default(ACTIVE)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  deletedAt           DateTime?
+
+  requester        User                  @relation(fields: [requesterId], references: [id])
+  organisation     Organisation?         @relation(fields: [organisationId], references: [id])
+  category         WasteCategory         @relation(fields: [categoryId], references: [id])
+  wasteType        WasteType?            @relation(fields: [wasteTypeId], references: [id])
+  matchingOps      MatchingOpportunity[]
+  materialRequests MaterialRequest[]
+
+  @@index([requesterId])
+  @@index([categoryId])
+  @@index([status])
+  @@index([preferredCity])
+}
+
+model MaterialRequest {
+  id                  String                @id @default(uuid()) @db.Uuid
+  listingId           String                @db.Uuid
+  requirementId       String?               @db.Uuid
+  requesterId         String                @db.Uuid
+  producerId          String                @db.Uuid
+  requestedQuantity   Float
+  unit                MeasurementUnit       @default(KG)
+  proposedPricePerUnit Float?
+  currency            String                @default("XAF")
+  message             String?
+  counterOfferPrice   Float?
+  counterOfferNotes   String?
+  status              MaterialRequestStatus @default(PENDING)
+  respondedAt         DateTime?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  listing     WasteListing         @relation(fields: [listingId], references: [id])
+  requirement MaterialRequirement? @relation(fields: [requirementId], references: [id])
+  requester   User                 @relation("RequesterUser", fields: [requesterId], references: [id])
+  producer    User                 @relation("ProducerUser", fields: [producerId], references: [id])
+
+  @@index([listingId])
+  @@index([requesterId])
+  @@index([producerId])
+  @@index([status])
+}
+
+model MatchingOpportunity {
+  id             String         @id @default(uuid()) @db.Uuid
+  listingId      String         @db.Uuid
+  requirementId  String         @db.Uuid
+  score          Float          // 0 - 100 deterministic score
+  distanceKm     Float?
+  explanations   String[]       // Human-readable match reasons
+  status         MatchingStatus @default(SUGGESTED)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  listing     WasteListing        @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  requirement MaterialRequirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+
+  @@unique([listingId, requirementId])
+  @@index([score])
+  @@index([status])
+}
+
+// ============================================================================
+// 16-21. COLLECTIONS, ASSIGNMENTS, STATUS HISTORY, WEIGHING & DELIVERIES
+// ============================================================================
+
+model CollectionRequest {
+  id                      String           @id @default(uuid()) @db.Uuid
+  collectionCode          String           @unique // e.g., WWC-2026-0458
+  listingId               String           @db.Uuid
+  producerId              String           @db.Uuid
+  collectorId             String?          @db.Uuid
+  receiverId              String?          @db.Uuid
+  receivingOrganisationId String?          @db.Uuid
+  pickupAddressId         String?          @db.Uuid
+  deliveryAddressId       String?          @db.Uuid
+  pickupLocationText      String
+  deliveryLocationText    String?
+  scheduledDate           DateTime
+  preferredTimeWindow     String           // e.g., "9:00 AM - 12:00 PM"
+  estimatedQuantity       Float
+  actualCollectedQty      Float?
+  deliveredQuantity       Float?
+  unit                    MeasurementUnit  @default(KG)
+  etaMinutes              Int?
+  specialInstructions     String?
+  status                  CollectionStatus @default(REQUESTED)
+  collectedAt             DateTime?
+  deliveredAt             DateTime?
+  confirmedAt             DateTime?
+  cancelledReason         String?
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+
+  listing               WasteListing              @relation(fields: [listingId], references: [id])
+  producer              User                      @relation("CollectionProducer", fields: [producerId], references: [id])
+  collector             User?                     @relation("CollectionCollector", fields: [collectorId], references: [id])
+  receiver              User?                     @relation("CollectionReceiver", fields: [receiverId], references: [id])
+  receivingOrganisation Organisation?             @relation(fields: [receivingOrganisationId], references: [id])
+  pickupAddress         Address?                  @relation("PickupAddress", fields: [pickupAddressId], references: [id])
+  deliveryAddress       Address?                  @relation("DeliveryAddress", fields: [deliveryAddressId], references: [id])
+
+  assignments           CollectionAssignment[]
+  statusHistory         CollectionStatusHistory[]
+  weighingRecords       WeighingRecord[]
+  deliveryRecord        DeliveryRecord?
+  transactions          Transaction[]
+  recoveryRecords       ResourceRecoveryRecord[]
+  complaints            Complaint[]
+
+  @@index([collectionCode])
+  @@index([producerId])
+  @@index([collectorId])
+  @@index([receiverId])
+  @@index([status])
+  @@index([scheduledDate])
+}
+
+model CollectionAssignment {
+  id                  String           @id @default(uuid()) @db.Uuid
+  collectionRequestId String           @db.Uuid
+  collectorId         String           @db.Uuid
+  status              AssignmentStatus @default(OFFERED)
+  notes               String?
+  assignedAt          DateTime         @default(now())
+  respondedAt         DateTime?
+
+  collectionRequest CollectionRequest @relation(fields: [collectionRequestId], references: [id], onDelete: Cascade)
+  collector         User              @relation(fields: [collectorId], references: [id])
+
+  @@index([collectionRequestId])
+  @@index([collectorId])
+}
+
+model CollectionStatusHistory {
+  id                  String           @id @default(uuid()) @db.Uuid
+  collectionRequestId String           @db.Uuid
+  fromStatus          CollectionStatus?
+  toStatus            CollectionStatus
+  changedById         String           @db.Uuid
+  note                String?
+  latitude            Float?
+  longitude           Float?
+  createdAt           DateTime         @default(now())
+
+  collectionRequest CollectionRequest @relation(fields: [collectionRequestId], references: [id], onDelete: Cascade)
+  changedBy         User              @relation(fields: [changedById], references: [id])
+
+  @@index([collectionRequestId])
+  @@index([createdAt])
+}
+
+model WeighingRecord {
+  id                  String          @id @default(uuid()) @db.Uuid
+  collectionRequestId String          @db.Uuid
+  stage               String          // PICKUP | DELIVERY
+  estimatedWeight     Float
+  actualWeight        Float
+  unit                MeasurementUnit @default(KG)
+  discrepancyWeight   Float           @default(0)
+  discrepancyNotes    String?
+  evidenceImageUrl    String?
+  weighedById         String          @db.Uuid
+  verifiedById        String?         @db.Uuid
+  isVerified          Boolean         @default(false)
+  weighedAt           DateTime        @default(now())
+  createdAt           DateTime        @default(now())
+
+  collectionRequest CollectionRequest @relation(fields: [collectionRequestId], references: [id], onDelete: Cascade)
+  weighedBy         User              @relation("WeighedBy", fields: [weighedById], references: [id])
+  verifiedBy        User?             @relation("VerifiedWeighingBy", fields: [verifiedById], references: [id])
+
+  @@index([collectionRequestId])
+}
+
+model DeliveryRecord {
+  id                  String          @id @default(uuid()) @db.Uuid
+  collectionRequestId String          @unique @db.Uuid
+  deliveredQuantity   Float
+  unit                MeasurementUnit @default(KG)
+  destinationName     String
+  recipientName       String?
+  recipientNotes      String?
+  confirmedById       String?         @db.Uuid
+  isConfirmed         Boolean         @default(false)
+  deliveredAt         DateTime        @default(now())
+  confirmedAt         DateTime?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  collectionRequest CollectionRequest  @relation(fields: [collectionRequestId], references: [id], onDelete: Cascade)
+  confirmedBy       User?              @relation(fields: [confirmedById], references: [id])
+  evidences         DeliveryEvidence[]
+}
+
+model DeliveryEvidence {
+  id               String   @id @default(uuid()) @db.Uuid
+  deliveryRecordId String   @db.Uuid
+  imageUrl         String
+  evidenceType     String   @default("PHOTO") // PHOTO | SIGNATURE | WEIGHBRIDGE_SLIP
+  caption          String?
+  uploadedAt       DateTime @default(now())
+
+  deliveryRecord DeliveryRecord @relation(fields: [deliveryRecordId], references: [id], onDelete: Cascade)
+
+  @@index([deliveryRecordId])
+}
+
+// ============================================================================
+// 22. RESOURCE RECOVERY RECORDS
+// ============================================================================
+
+model ResourceRecoveryRecord {
+  id                  String           @id @default(uuid()) @db.Uuid
+  collectionRequestId String?          @db.Uuid
+  organisationId      String           @db.Uuid
+  categoryId          String           @db.Uuid
+  wasteTypeId         String?          @db.Uuid
+  recordedById        String           @db.Uuid
+  recoveryMethod      RecoveryMethod
+  processingStatus    ProcessingStatus @default(RECEIVED)
+  inputQuantityKg     Float
+  outputQuantityKg    Float
+  outputProductName   String?          // e.g., "Recycled PET Flakes", "Organic Compost", "Biogas (m3)"
+  notes               String?
+  recoveryDate        DateTime         @default(now())
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  collectionRequest CollectionRequest? @relation(fields: [collectionRequestId], references: [id])
+  organisation      Organisation       @relation(fields: [organisationId], references: [id])
+  category          WasteCategory      @relation(fields: [categoryId], references: [id])
+  wasteType         WasteType?         @relation(fields: [wasteTypeId], references: [id])
+  recordedBy        User               @relation(fields: [recordedById], references: [id])
+
+  @@index([organisationId])
+  @@index([recoveryMethod])
+  @@index([recoveryDate])
+}
+
+// ============================================================================
+// 23-25. TRANSACTIONS, ITEMS & PAYMENTS
+// ============================================================================
+
+model Transaction {
+  id                  String            @id @default(uuid()) @db.Uuid
+  transactionCode     String            @unique // e.g., WWT-2026-0092
+  listingId           String?           @db.Uuid
+  collectionRequestId String?           @db.Uuid
+  sellerId            String            @db.Uuid
+  buyerId             String            @db.Uuid
+  collectorId         String?           @db.Uuid
+  materialSubtotal    Float
+  collectionFee       Float             @default(0)
+  transportFee        Float             @default(0)
+  platformFee         Float             @default(0)
+  totalAmount         Float
+  currency            String            @default("XAF")
+  status              TransactionStatus @default(PENDING)
+  paymentStatus       PaymentStatus     @default(PENDING)
+  notes               String?
+  completedAt         DateTime?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  listing           WasteListing?      @relation(fields: [listingId], references: [id])
+  collectionRequest CollectionRequest? @relation(fields: [collectionRequestId], references: [id])
+  seller            User               @relation("TransactionSeller", fields: [sellerId], references: [id])
+  buyer             User               @relation("TransactionBuyer", fields: [buyerId], references: [id])
+  collector         User?              @relation("TransactionCollector", fields: [collectorId], references: [id])
+  items             TransactionItem[]
+  payments          PaymentRecord[]
+  complaints        Complaint[]
+
+  @@index([sellerId])
+  @@index([buyerId])
+  @@index([collectorId])
+  @@index([status])
+  @@index([paymentStatus])
+}
+
+model TransactionItem {
+  id            String          @id @default(uuid()) @db.Uuid
+  transactionId String          @db.Uuid
+  description   String
+  quantity      Float
+  unit          MeasurementUnit @default(KG)
+  unitPrice     Float
+  lineTotal     Float
+  createdAt     DateTime        @default(now())
+
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@index([transactionId])
+}
+
+model PaymentRecord {
+  id               String        @id @default(uuid()) @db.Uuid
+  transactionId    String        @db.Uuid
+  amount           Float
+  currency         String        @default("XAF")
+  provider         String        @default("MANUAL") // MANUAL | STRIPE | MTN_MOMO | ORANGE_MONEY | PAYSTACK
+  method           PaymentMethod @default(MANUAL_CONFIRMATION)
+  status           PaymentStatus @default(PENDING)
+  externalRef      String?
+  receiptNumber    String        @unique
+  confirmedById    String?       @db.Uuid
+  confirmedAt      DateTime?
+  notes            String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  confirmedBy User?       @relation(fields: [confirmedById], references: [id])
+
+  @@index([transactionId])
+  @@index([status])
+}
+
+// ============================================================================
+// 26-28. EDUCATION & COMMUNITY CAMPAIGNS
+// ============================================================================
+
+model EducationalArticle {
+  id               String          @id @default(uuid()) @db.Uuid
+  slug             String          @unique
+  title            String
+  summary          String
+  content          String
+  category         ArticleCategory
+  coverImageUrl    String?
+  readTimeMinutes  Int             @default(4)
+  isFeatured       Boolean         @default(false)
+  isPublished      Boolean         @default(true)
+  authorId         String?         @db.Uuid
+  publishedAt      DateTime        @default(now())
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  author User? @relation(fields: [authorId], references: [id])
+
+  @@index([category])
+  @@index([isPublished])
+}
+
+model Campaign {
+  id               String         @id @default(uuid()) @db.Uuid
+  slug             String         @unique
+  title            String
+  description      String
+  location         String
+  city             String
+  coverImageUrl    String?
+  startDate        DateTime
+  endDate          DateTime
+  targetWasteKg    Float?
+  collectedWasteKg Float          @default(0)
+  maxParticipants  Int?
+  status           CampaignStatus @default(UPCOMING)
+  organisationId   String?        @db.Uuid
+  createdById      String         @db.Uuid
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  organisation Organisation?         @relation(fields: [organisationId], references: [id])
+  createdBy    User                  @relation(fields: [createdById], references: [id])
+  participants CampaignParticipant[]
+
+  @@index([status])
+  @@index([city])
+}
+
+model CampaignParticipant {
+  id         String   @id @default(uuid()) @db.Uuid
+  campaignId String   @db.Uuid
+  userId     String   @db.Uuid
+  roleLabel  String   @default("Volunteer")
+  checkedIn  Boolean  @default(false)
+  joinedAt   DateTime @default(now())
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, userId])
+  @@index([userId])
+}
+
+// ============================================================================
+// 29-32. NOTIFICATIONS, FEEDBACK, COMPLAINTS/DISPUTES & AUDIT LOGS
+// ============================================================================
+
+model Notification {
+  id          String           @id @default(uuid()) @db.Uuid
+  userId      String           @db.Uuid
+  type        NotificationType @default(SYSTEM)
+  title       String
+  body        String
+  entityType  String?          // listing | collection | transaction | campaign
+  entityId    String?          @db.Uuid
+  isRead      Boolean          @default(false)
+  readAt      DateTime?
+  createdAt   DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+}
+
+model Feedback {
+  id           String   @id @default(uuid()) @db.Uuid
+  authorId     String   @db.Uuid
+  targetUserId String?  @db.Uuid
+  entityType   String?  // collection | transaction | platform
+  entityId     String?  @db.Uuid
+  rating       Int      // 1-5
+  comment      String
+  createdAt    DateTime @default(now())
+
+  author     User  @relation("FeedbackAuthor", fields: [authorId], references: [id])
+  targetUser User? @relation("FeedbackTarget", fields: [targetUserId], references: [id])
+
+  @@index([authorId])
+  @@index([targetUserId])
+}
+
+model Complaint {
+  id                  String                   @id @default(uuid()) @db.Uuid
+  reporterId          String                   @db.Uuid
+  collectionRequestId String?                  @db.Uuid
+  transactionId       String?                  @db.Uuid
+  category            String                   // WEIGHT_DISCREPANCY | LATE_PICKUP | PAYMENT_DISPUTE | ENVIRONMENTAL_REPORT | OTHER
+  reportType          EnvironmentalReportType?
+  subject             String
+  description         String
+  locationText        String?
+  evidenceImageUrl    String?
+  status              ComplaintStatus          @default(OPEN)
+  resolutionNotes     String?
+  resolvedById        String?                  @db.Uuid
+  resolvedAt          DateTime?
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+
+  reporter          User               @relation("ComplaintReporter", fields: [reporterId], references: [id])
+  resolver          User?              @relation("ComplaintResolver", fields: [resolvedById], references: [id])
+  collectionRequest CollectionRequest? @relation(fields: [collectionRequestId], references: [id])
+  transaction       Transaction?       @relation(fields: [transactionId], references: [id])
+
+  @@index([reporterId])
+  @@index([status])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String   // e.g., USER_STATUS_CHANGED, ORG_VERIFIED, WEIGHING_VERIFIED
+  entityType String
+  entityId   String?
+  ipAddress  String?
+  userAgent  String?
+  summary    String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id])
+
+  @@index([actorId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}

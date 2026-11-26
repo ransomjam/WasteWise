@@ -1,0 +1,31 @@
+# Environment files
+.env
+.env.local
+.env.*.local
+*.env
+
+# Node
+node_modules/
+dist/
+coverage/
+*.log
+
+# Flutter
+mobile/.dart_tool/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/build/
+mobile/.packages
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/android/app/debug/
+mobile/android/app/profile/
+mobile/android/app/release/
+mobile/ios/Flutter/Generated.xcconfig
+mobile/ios/Flutter/flutter_export_environment.sh
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
